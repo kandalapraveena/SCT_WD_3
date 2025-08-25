@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tic-Tac-Toe | Skillcraft Task 3</title>
+  <style>
+    :root{
+      --bg:#0f172a; --card:#111827; --muted:#94a3b8; --accent:#22d3ee; --x:#60a5fa; --o:#f472b6; --win:#22c55e;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; min-height:100vh; display:grid; place-items:center;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+      background: radial-gradient(1200px 800px at 20% 10%, #0b1223, transparent),
+                  radial-gradient(1200px 800px at 80% 90%, #0b1223, transparent),
+                  var(--bg); color:#e5e7eb;
+    }
+    .wrap{width:min(920px,92vw); display:grid; gap:18px}
+    header{display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between}
+    .title{font-weight:700; letter-spacing:.3px}
+    .controls{display:flex; gap:10px; flex-wrap:wrap}
+    select,button{
+      background:#0b1223;border:1px solid #1f2a44;color:#e5e7eb;padding:10px 12px;border-radius:10px;cursor:pointer
+    }
+    button.primary{background:linear-gradient(135deg,var(--accent),#60a5fa); border:none; color:#0b1320; font-weight:700}
+    button:disabled{opacity:.6; cursor:not-allowed}
+    .board{
+      background:linear-gradient(180deg,#0b1223 0,#0c1528 100%); border:1px solid #1f2a44;
+      border-radius:18px; padding:16px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px;
+      box-shadow:0 10px 30px rgba(0,0,0,.35)
+    }
+    .cell{
+      aspect-ratio:1/1; border:1px dashed #334155; border-radius:16px; display:grid; place-items:center;
+      font-size:clamp(36px,7vw,64px); font-weight:800; letter-spacing:.06em; cursor:pointer;
+      transition:.15s transform, .15s background, .15s border-color, .15s box-shadow;
+      background:#0b1223;
+    }
+    .cell:hover{transform:translateY(-2px); border-color:#475569}
+    .cell.x{color:var(--x)}
+    .cell.o{color:var(--o)}
+    .cell.win{background:rgba(34,197,94,.12); border-color:var(--win); box-shadow:0 0 0 2px rgba(34,197,94,.25) inset}
+    .status{display:flex; gap:14px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+    .pill{
+      padding:8px 12px; border-radius:999px; background:#0b1223; border:1px solid #1f2a44; color:var(--muted); font-weight:600
+    }
+    .turn .mark{font-weight:800}
+    .turn .x{color:var(--x)} .turn .o{color:var(--o)}
+    .scores{display:flex; gap:8px; flex-wrap:wrap}
+    .scores .pill{display:flex; gap:8px; align-items:center}
+    .legend{width:10px; height:10px; border-radius:2px; display:inline-block}
+    .legend.x{background:var(--x)} .legend.o{background:var(--o)} .legend.d{background:#cbd5e1}
+    footer{display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+    .note{color:var(--muted); font-size:.9rem}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">🎮 Tic-Tac-Toe</div>
+      <div class="controls">
+        <label>
+          <select id="mode">
+            <option value="pvp">Player vs Player</option>
+            <option value="ai" selected>Player vs Computer</option>
+          </select>
+        </label>
+        <label>
+          <select id="playerStarts">
+            <option value="X" selected>Player starts as X</option>
+            <option value="O">Computer starts as X</option>
+          </select>
+        </label>
+        <button class="primary" id="newGameBtn">New Game</button>
+        <button id="resetScoresBtn">Reset Scores</button>
+      </div>
+    </header>
+
+    <div id="board" class="board"></div>
+
+    <div class="status">
+      <div class="pill turn">Turn: <span class="mark x" id="turnMark">X</span></div>
+      <div class="scores">
+        <div class="pill"><span class="legend x"></span> X Wins: <span id="xScore">0</span></div>
+        <div class="pill"><span class="legend o"></span> O Wins: <span id="oScore">0</span></div>
+        <div class="pill"><span class="legend d"></span> Draws: <span id="dScore">0</span></div>
+      </div>
+    </div>
+
+    <footer>
+      <div class="note" id="message">Tip: In AI mode the computer is unbeatable.</div>
+      <div>
+        <button id="restartBtn">Restart Board</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // --- Game State ---
+    const boardEl = document.getElementById('board');
+    const modeSel = document.getElementById('mode');
+    const startSel = document.getElementById('playerStarts');
+    const newGameBtn = document.getElementById('newGameBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const resetScoresBtn = document.getElementById('resetScoresBtn');
+    const turnMark = document.getElementById('turnMark');
+    const msg = document.getElementById('message');
+    const xScoreEl = document.getElementById('xScore');
+    const oScoreEl = document.getElementById('oScore');
+    const dScoreEl = document.getElementById('dScore');
+
+    let board, cells, current, gameOver = false;
+    let scores = { X:0, O:0, D:0 };
+
+    const WIN_LINES = [
+      [0,1,2],[3,4,5],[6,7,8], // rows
+      [0,3,6],[1,4,7],[2,5,8], // cols
+      [0,4,8],[2,4,6]          // diagonals
+    ];
+
+    // --- Setup UI ---
+    function buildBoard(){
+      boardEl.innerHTML = '';
+      cells = [];
+      for(let i=0;i<9;i++){
+        const c = document.createElement('button');
+        c.className = 'cell';
+        c.dataset.index = i;
+        c.addEventListener('click', onCellClick);
+        boardEl.appendChild(c);
+        cells.push(c);
+      }
+    }
+
+    function newMatch(){
+      board = Array(9).fill(null);
+      gameOver = false;
+      cells.forEach(c => {
+        c.textContent = '';
+        c.classList.remove('x','o','win');
+        c.disabled = false;
+      });
+      current = 'X';
+      // Determine who starts based on dropdown in AI mode
+      if(modeSel.value === 'ai' && startSel.value === 'O'){
+        // Computer starts as X
+        aiMove(); // AI makes first move as X
+      }
+      updateTurnUI();
+      msg.textContent = (modeSel.value === 'ai')
+        ? 'You are playing vs Computer. Try to beat it!'
+        : 'Two players take turns on the same device.';
+    }
+
+    function updateTurnUI(){
+      turnMark.textContent = current;
+      turnMark.className = 'mark ' + (current === 'X' ? 'x' : 'o');
+    }
+
+    // --- Game Logic ---
+    function onCellClick(e){
+      if(gameOver) return;
+      const idx = +e.currentTarget.dataset.index;
+      if(board[idx]) return;
+
+      makeMove(idx, current);
+
+      const result = getResult(board);
+      if(result.done){
+        endGame(result);
+        return;
+      }
+
+      // Switch turn or let AI play
+      current = (current === 'X' ? 'O' : 'X');
+      updateTurnUI();
+
+      if(modeSel.value === 'ai' && current === getAiSide()){
+        // Slight delay for UX
+        setTimeout(aiMove, 180);
+      }
+    }
+
+    function makeMove(index, side){
+      board[index] = side;
+      const cell = cells[index];
+      cell.textContent = side;
+      cell.classList.add(side.toLowerCase());
+      cell.disabled = true;
+    }
+
+    function endGame(result){
+      gameOver = true;
+      // Highlight winning cells
+      if(result.winner){
+        result.line.forEach(i => cells[i].classList.add('win'));
+        msg.textContent = `${result.winner} wins!`;
+        scores[result.winner] += 1;
+      } else {
+        msg.textContent = 'Draw!';
+        scores.D += 1;
+      }
+      updateScoresUI();
+      // Disable remaining cells
+      cells.forEach(c => c.disabled = true);
+    }
+
+    function updateScoresUI(){
+      xScoreEl.textContent = scores.X;
+      oScoreEl.textContent = scores.O;
+      dScoreEl.textContent = scores.D;
+    }
+
+    function getResult(b){
+      for(const line of WIN_LINES){
+        const [a,b2,c] = line;
+        if(b[a] && b[a]===b[b2] && b[a]===b[c]){
+          return {done:true, winner:b[a], line};
+        }
+      }
+      if(b.every(v => v)) return {done:true, winner:null};
+      return {done:false};
+    }
+
+    // --- AI (Minimax) ---
+    function getAiSide(){
+      // If playerStarts = X → human is X, AI is O
+      // If playerStarts = O → AI started as X
+      return (modeSel.value === 'ai' && startSel.value === 'O') ? 'X' : 'O';
+    }
+
+    function aiMove(){
+      if(gameOver) return;
+      const ai = getAiSide();
+      const move = bestMove(board.slice(), ai);
+      if(move.index !== -1){
+        makeMove(move.index, ai);
+        const result = getResult(board);
+        if(result.done){ endGame(result); return; }
+        current = (ai === 'X') ? 'O' : 'X';
+        updateTurnUI();
+      }
+    }
+
+    // Minimax with small optimizations for 3x3
+    function bestMove(b, ai){
+      const hu = (ai === 'X') ? 'O' : 'X';
+
+      function minimax(state, player){
+        const res = getResult(state);
+        if(res.done){
+          if(res.winner === ai) return {score: 10};
+          if(res.winner === hu)  return {score: -10};
+          return {score: 0};
+        }
+
+        const moves = [];
+        for(let i=0;i<9;i++){
+          if(!state[i]){
+            state[i] = player;
+            const next = minimax(state, player=== 'X' ? 'O' : 'X');
+            moves.push({ index:i, score: next.score - (player===ai?1:-1) }); // tiny depth bias
+            state[i] = null;
+          }
+        }
+
+        let best, fn = (player===ai) ? Math.max : Math.min;
+        let bestScore = (player===ai) ? -Infinity : Infinity;
+        for(const m of moves){
+          if(fn(m.score, bestScore) === m.score){ bestScore = m.score; best = m; }
+        }
+        return best;
+      }
+
+      // If center is free, take it quickly
+      if(!b[4]) return {index:4};
+      // Otherwise run minimax
+      return minimax(b, ai) || {index: b.findIndex(v=>!v)};
+    }
+
+    // --- Buttons / Events ---
+    newGameBtn.addEventListener('click', () => {
+      buildBoard();
+      newMatch();
+    });
+
+    restartBtn.addEventListener('click', newMatch);
+
+    resetScoresBtn.addEventListener('click', () => {
+      scores = {X:0,O:0,D:0};
+      updateScoresUI();
+      msg.textContent = 'Scores reset.';
+    });
+
+    modeSel.addEventListener('change', () => {
+      startSel.disabled = (modeSel.value !== 'ai');
+      newMatch();
+    });
+
+    startSel.addEventListener('change', newMatch);
+
+    // Init
+    buildBoard();
+    updateScoresUI();
+    startSel.disabled = (modeSel.value !== 'ai');
+    newMatch();
+  </script>
+</body>
+</html>
